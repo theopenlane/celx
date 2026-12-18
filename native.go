@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"time"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/ext"
@@ -76,12 +77,16 @@ func (n *NativeEntityEvaluator) EvaluateBool(ctx context.Context, expression str
 		return false, err
 	}
 
-	return n.eval.EvaluateBool(ctx, expression, map[string]any{EntityVarTarget: target})
+	return n.eval.EvaluateBool(ctx, expression, map[string]any{EntityVarTarget: target, EntityVarNow: time.Now().UTC()})
 }
 
 // EvaluateBoolWithSource evaluates the expression against the target entity JSON with the source
 // entity exposed as "source", so selectors like target.identity_holder_id == source.id work
 func (n *NativeEntityEvaluator) EvaluateBoolWithSource(ctx context.Context, expression string, targetData, sourceData json.RawMessage) (bool, error) {
+	if n.sourceType == nil {
+		return false, ErrSourceTypeRequired
+	}
+
 	target, err := decodeNative(targetData, n.targetType)
 	if err != nil {
 		return false, err
@@ -92,7 +97,7 @@ func (n *NativeEntityEvaluator) EvaluateBoolWithSource(ctx context.Context, expr
 		return false, err
 	}
 
-	return n.eval.EvaluateBool(ctx, expression, map[string]any{EntityVarTarget: target, EntityVarSource: source})
+	return n.eval.EvaluateBool(ctx, expression, map[string]any{EntityVarTarget: target, EntityVarSource: source, EntityVarNow: time.Now().UTC()})
 }
 
 // decodeNative unmarshals entity JSON into a pointer to the supplied struct type for native binding
@@ -116,5 +121,5 @@ func derefType(t reflect.Type) reflect.Type {
 
 // objectTypeName returns the package-qualified CEL type name cel-go's native provider assigns to t
 func objectTypeName(t reflect.Type) string {
-	return derefType(t).String()
+	return t.String()
 }

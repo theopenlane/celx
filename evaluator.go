@@ -2,7 +2,7 @@ package celx
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types/ref"
@@ -48,20 +48,12 @@ func (e *Evaluator) Evaluate(ctx context.Context, expression string, vars map[st
 		return nil, nil, err
 	}
 
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	evalCtx, cancel := context.WithTimeout(ctx, e.config.Timeout)
 	defer cancel()
 
-	out, details, evalErr := prg.ContextEval(evalCtx, vars)
-	if evalErr != nil {
-		if errors.Is(evalErr, context.DeadlineExceeded) || errors.Is(evalErr, context.Canceled) || evalCtx.Err() != nil {
-			return nil, details, evalCtx.Err()
-		}
-
-		return nil, details, evalErr
+	out, details, err := prg.ContextEval(evalCtx, vars)
+	if err != nil {
+		return nil, details, err
 	}
 
 	return out, details, nil
@@ -94,8 +86,8 @@ func (e *Evaluator) getOrCompileProgram(expression string) (cel.Program, error) 
 	}
 
 	ast, issues := e.env.Compile(expression)
-	if issues != nil && issues.Err() != nil {
-		return nil, issues.Err()
+	if err := issues.Err(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCompileFailed, err)
 	}
 
 	opts := []cel.ProgramOption{
@@ -106,9 +98,7 @@ func (e *Evaluator) getOrCompileProgram(expression string) (cel.Program, error) 
 		opts = append(opts, cel.CostLimit(e.config.CostLimit))
 	}
 
-	if programOpts := e.buildEvalOptions(); len(programOpts) > 0 {
-		opts = append(opts, programOpts...)
-	}
+	opts = append(opts, e.buildEvalOptions()...)
 
 	prg, err := e.env.Program(ast, opts...)
 	if err != nil {

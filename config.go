@@ -37,7 +37,6 @@ func FastEvalConfig() EvalConfig {
 }
 
 // EnvConfig configures CEL parsing, validation, and environment features
-
 type EnvConfig struct {
 	// ParserRecursionLimit caps the parser recursion depth, 0 uses CEL defaults
 	ParserRecursionLimit int

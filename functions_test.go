@@ -2,6 +2,7 @@ package celx
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -59,10 +60,7 @@ func TestParagraphs(t *testing.T) {
 		},
 	}
 
-	env, err := NewEnv(EnvConfig{}, cel.Variable("s", cel.StringType))
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{}, cel.Variable("s", cel.StringType))
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -74,10 +72,7 @@ func TestParagraphs(t *testing.T) {
 }
 
 func TestParagraphsNull(t *testing.T) {
-	env, err := NewEnv(EnvConfig{}, cel.Variable("s", cel.DynType))
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{}, cel.Variable("s", cel.DynType))
 
 	out, _, err := eval.Evaluate(context.Background(), "paragraphs(s)", map[string]any{"s": nil})
 	assert.Check(t, err)
@@ -85,10 +80,7 @@ func TestParagraphsNull(t *testing.T) {
 }
 
 func TestMerge(t *testing.T) {
-	env, err := NewEnv(EnvConfig{}, cel.Variable("payload", cel.DynType))
-	assert.NilError(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: time.Second})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: time.Second}, cel.Variable("payload", cel.DynType))
 
 	out, err := eval.EvaluateJSONMap(context.Background(), `merge(payload, {"status": "DRAFT", "approver_group_name": "Admins"})`, map[string]any{
 		"payload": map[string]any{"name": "policy", "status": "PUBLISHED"},
@@ -102,10 +94,7 @@ func TestMerge(t *testing.T) {
 }
 
 func TestIndexBy(t *testing.T) {
-	env, err := NewEnv(EnvConfig{}, cel.Variable("items", cel.ListType(cel.DynType)))
-	assert.NilError(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: time.Second})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: time.Second}, cel.Variable("items", cel.ListType(cel.DynType)))
 
 	out, err := eval.EvaluateJSONMap(context.Background(), `indexBy(items, "id")`, map[string]any{
 		"items": []any{
@@ -125,4 +114,34 @@ func TestIndexBy(t *testing.T) {
 func TestIndexByBindingRejectsBadArguments(t *testing.T) {
 	assert.Check(t, celtypes.IsError(indexByBinding(celtypes.NewDynamicList(celtypes.DefaultTypeAdapter, []any{}), celtypes.Int(1))))
 	assert.Check(t, celtypes.IsError(indexByBinding(celtypes.Int(1), celtypes.String("id"))))
+}
+
+func TestMapFunctionsPreserveTypes(t *testing.T) {
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: time.Second}, cel.Variable("payload", cel.DynType))
+
+	vars := map[string]any{
+		"payload": map[string]any{
+			"key":    "a",
+			"id":     147884153,
+			"big":    int64(9007199254740993),
+			"seenAt": time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
+		},
+	}
+
+	for _, result := range []string{`merge(payload, {"status": "DRAFT"})`, `indexBy([payload], "key").a`} {
+		for _, check := range []string{`string(%s.id) == "147884153"`, `%s.big == 9007199254740993`, `%s.seenAt == timestamp("2026-01-02T00:00:00Z")`} {
+			expression := fmt.Sprintf(check, result)
+
+			t.Run(expression, func(t *testing.T) {
+				match, err := eval.EvaluateBool(context.Background(), expression, vars)
+				assert.NilError(t, err)
+				assert.Check(t, match)
+			})
+		}
+	}
+}
+
+func TestMergeRejectsNonMap(t *testing.T) {
+	assert.Check(t, celtypes.IsError(mergeBinding(celtypes.Int(1), celtypes.NullValue)))
+	assert.Check(t, celtypes.IsError(mergeBinding(celtypes.NullValue, celtypes.Int(1))))
 }

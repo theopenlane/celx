@@ -22,7 +22,6 @@ func TestNewEnvOptionsApplied(t *testing.T) {
 	assert.Check(t, env.HasFunction("optional.of"))
 
 	// Identifier escape syntax allows backtick identifiers
-
 	_, iss := env.Compile("{'key-1': 1}.`key-1`")
 	assert.Check(t, iss.Err())
 }

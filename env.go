@@ -1,22 +1,20 @@
 package celx
 
 import (
+	"slices"
+
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/ext"
 )
 
 // NewEnv builds a CEL environment from the provided config and variable declarations
 func NewEnv(cfg EnvConfig, vars ...cel.EnvOption) (*cel.Env, error) {
-	envOpts := make([]cel.EnvOption, 0, len(vars)+8) //nolint:mnd
-	envOpts = append(envOpts, vars...)
-
-	envOpts = append(envOpts,
+	envOpts := append(slices.Clone(vars),
 		cel.ParserRecursionLimit(cfg.ParserRecursionLimit),
 		cel.ParserExpressionSizeLimit(cfg.ParserExpressionSizeLimit),
 		cel.CrossTypeNumericComparisons(cfg.CrossTypeNumericComparisons),
 		// add extensions for parsing
 		ext.Strings(),
-		cel.StdLib(),
 		indexByFunc,
 		paragraphsFunc,
 		mergeFunc,

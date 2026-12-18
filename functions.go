@@ -1,8 +1,6 @@
 package celx
 
 import (
-	"maps"
-	"reflect"
 	"regexp"
 	"strings"
 
@@ -10,10 +8,7 @@ import (
 	celtypes "cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
 	"cel.dev/cel-go/common/types/traits"
-	structpb "google.golang.org/protobuf/types/known/structpb"
 )
-
-var jsonValueType = reflect.TypeFor[*structpb.Value]()
 
 // paragraphSeparatorRe matches runs of three or more spaces used as a paragraph separator in
 // single-line provider descriptions
@@ -33,7 +28,7 @@ func indexByBinding(lhs, rhs ref.Val) ref.Val {
 		return celtypes.NewErr("indexBy: first argument must be a list")
 	}
 
-	result := map[string]any{}
+	result := map[ref.Val]ref.Val{}
 	it := iterable.Iterator()
 
 	for it.HasNext() == celtypes.True {
@@ -44,30 +39,15 @@ func indexByBinding(lhs, rhs ref.Val) ref.Val {
 			continue
 		}
 
-		idVal := indexer.Get(key)
-		if celtypes.IsError(idVal) {
-			continue
-		}
-
-		idStr, ok := idVal.(celtypes.String)
+		id, ok := indexer.Get(key).(celtypes.String)
 		if !ok {
 			continue
 		}
 
-		native, err := item.ConvertToNative(jsonValueType)
-		if err != nil {
-			continue
-		}
-
-		sv, ok := native.(*structpb.Value)
-		if !ok {
-			continue
-		}
-
-		result[string(idStr)] = sv.AsInterface()
+		result[id] = item
 	}
 
-	return celtypes.DefaultTypeAdapter.NativeToValue(result)
+	return celtypes.NewRefValMap(celtypes.DefaultTypeAdapter, result)
 }
 
 // indexByFunc is the CEL function declaration for indexBy
@@ -114,19 +94,37 @@ var paragraphsFunc = cel.Function("paragraphs",
 // mergeBinding implements the merge(base, overrides) CEL function, returning base with every key of overrides set on it,
 // so a map expression can keep a payload and change a few fields, a null base yields the overrides
 func mergeBinding(lhs, rhs ref.Val) ref.Val {
-	base, err := ToJSONMap(lhs)
-	if err != nil {
+	merged := map[ref.Val]ref.Val{}
+
+	if !copyMapEntries(merged, lhs) {
 		return celtypes.NewErr("merge: first argument must be a map")
 	}
 
-	overrides, err := ToJSONMap(rhs)
-	if err != nil {
+	if !copyMapEntries(merged, rhs) {
 		return celtypes.NewErr("merge: second argument must be a map")
 	}
 
-	maps.Copy(base, overrides)
+	return celtypes.NewRefValMap(celtypes.DefaultTypeAdapter, merged)
+}
 
-	return celtypes.DefaultTypeAdapter.NativeToValue(base)
+// copyMapEntries sets every entry of src on dst with string keys, null is treated as empty and false means src is not a map
+func copyMapEntries(dst map[ref.Val]ref.Val, src ref.Val) bool {
+	if src == celtypes.NullValue {
+		return true
+	}
+
+	mapper, ok := src.(traits.Mapper)
+	if !ok {
+		return false
+	}
+
+	it := mapper.Iterator()
+	for it.HasNext() == celtypes.True {
+		key := it.Next()
+		dst[key.ConvertToType(celtypes.StringType)] = mapper.Get(key)
+	}
+
+	return true
 }
 
 // mergeFunc is the CEL function declaration for merge, the base is dyn so a null payload reaches the binding

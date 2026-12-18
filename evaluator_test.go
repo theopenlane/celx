@@ -6,21 +6,28 @@ import (
 	"testing"
 	"time"
 
+	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
 	"gotest.tools/v3/assert"
 	is "gotest.tools/v3/assert/cmp"
 )
 
-func TestEvaluatorCompileProgram(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
+func newTestEvaluator(t *testing.T, envCfg EnvConfig, evalCfg EvalConfig, vars ...cel.EnvOption) *Evaluator {
+	t.Helper()
 
-	eval := NewEvaluator(env, EvalConfig{})
+	env, err := NewEnv(envCfg, vars...)
+	assert.NilError(t, err)
+
+	return NewEvaluator(env, evalCfg)
+}
+
+func TestEvaluatorCompileProgram(t *testing.T) {
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{})
 
 	ast, issues := eval.Compile("1 + 1")
 	assert.Check(t, issues.Err())
 
-	_, err = eval.Program(ast)
+	_, err := eval.Program(ast)
 	assert.Check(t, err)
 
 	_, issues = eval.Compile("1 +")
@@ -28,10 +35,7 @@ func TestEvaluatorCompileProgram(t *testing.T) {
 }
 
 func TestEvaluatorEvaluateValue(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: 100 * time.Millisecond})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: 100 * time.Millisecond})
 
 	out, _, err := eval.Evaluate(context.Background(), "1 + 1", nil)
 	assert.Check(t, err)
@@ -39,26 +43,19 @@ func TestEvaluatorEvaluateValue(t *testing.T) {
 }
 
 func TestEvaluatorEvaluateTimeout(t *testing.T) {
-	env, err := NewEnv(EnvConfig{ComprehensionNestingLimit: 2})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{
+	eval := newTestEvaluator(t, EnvConfig{ComprehensionNestingLimit: 2}, EvalConfig{
 		Timeout:                 1 * time.Nanosecond,
 		InterruptCheckFrequency: 1,
 	})
 
 	// Force evaluation work in a comprehension to trigger the timeout check
-
-	_, _, err = eval.Evaluate(context.Background(), "[1].map(x, [2].map(y, x + y))", nil)
+	_, _, err := eval.Evaluate(context.Background(), "[1].map(x, [2].map(y, x + y))", nil)
 	assert.Check(t, err != nil)
 	assert.Check(t, errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled))
 }
 
 func TestEvaluatorEvaluateJSONMap(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: 100 * time.Millisecond})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: 100 * time.Millisecond})
 
 	out, err := eval.EvaluateJSONMap(context.Background(), `{"status": "ok", "count": 2}`, nil)
 	assert.Check(t, err)
@@ -73,10 +70,7 @@ func TestEvaluatorEvaluateJSONMap(t *testing.T) {
 func TestEvaluatorProgramCacheBounded(t *testing.T) {
 	const cacheSize = 2
 
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: 100 * time.Millisecond, ProgramCacheSize: cacheSize})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: 100 * time.Millisecond, ProgramCacheSize: cacheSize})
 
 	for _, expression := range []string{"1 + 1", "2 + 2", "3 + 3"} {
 		_, _, err := eval.Evaluate(context.Background(), expression, nil)
@@ -89,10 +83,7 @@ func TestEvaluatorProgramCacheBounded(t *testing.T) {
 }
 
 func TestEvaluatorProgramCacheDefaultSize(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{})
 
 	assert.Check(t, is.Equal(DefaultProgramCacheSize, eval.config.ProgramCacheSize))
 	assert.Check(t, is.Equal(DefaultProgramCacheSize, FastEvalConfig().ProgramCacheSize))
@@ -101,10 +92,7 @@ func TestEvaluatorProgramCacheDefaultSize(t *testing.T) {
 func TestEvaluatorProgramCacheEvictsLeastRecentlyUsed(t *testing.T) {
 	const cacheSize = 2
 
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: 100 * time.Millisecond, ProgramCacheSize: cacheSize})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: 100 * time.Millisecond, ProgramCacheSize: cacheSize})
 
 	for _, expression := range []string{"1 + 1", "2 + 2", "1 + 1", "3 + 3"} {
 		_, _, err := eval.Evaluate(context.Background(), expression, nil)
@@ -117,30 +105,21 @@ func TestEvaluatorProgramCacheEvictsLeastRecentlyUsed(t *testing.T) {
 }
 
 func TestEvaluatorProgramCacheSkipsFailedCompile(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: 100 * time.Millisecond})
 
-	eval := NewEvaluator(env, EvalConfig{Timeout: 100 * time.Millisecond})
-
-	_, _, err = eval.Evaluate(context.Background(), "1 +", nil)
-	assert.Check(t, err != nil)
+	_, _, err := eval.Evaluate(context.Background(), "1 +", nil)
+	assert.Check(t, is.ErrorIs(err, ErrCompileFailed))
 	assert.Check(t, is.Equal(0, eval.programCache.Len()))
 }
 
 func TestEvaluatorProgramCacheNegativeSizeUsesDefault(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.Check(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{ProgramCacheSize: -1})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{ProgramCacheSize: -1})
 
 	assert.Check(t, is.Equal(DefaultProgramCacheSize, eval.config.ProgramCacheSize))
 }
 
 func TestEvaluatorEvaluateBool(t *testing.T) {
-	env, err := NewEnv(EnvConfig{})
-	assert.NilError(t, err)
-
-	eval := NewEvaluator(env, EvalConfig{Timeout: time.Second})
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: time.Second})
 
 	match, err := eval.EvaluateBool(context.Background(), "1 == 1", nil)
 	assert.NilError(t, err)
@@ -152,4 +131,11 @@ func TestEvaluatorEvaluateBool(t *testing.T) {
 
 	_, err = eval.EvaluateBool(context.Background(), "1 + 1", nil)
 	assert.Check(t, is.ErrorIs(err, ErrTypeMismatch))
+}
+
+func TestEvaluatorEvaluateKeepsErrorAfterDeadline(t *testing.T) {
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: time.Nanosecond}, cel.Variable("payload", cel.DynType))
+
+	_, _, err := eval.Evaluate(context.Background(), `payload["missing"]`, map[string]any{"payload": map[string]any{}})
+	assert.Check(t, IsMissingKey(err))
 }

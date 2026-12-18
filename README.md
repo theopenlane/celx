@@ -1,4 +1,4 @@
-[![Build status](https://badge.buildkite.com/BADGE_TOKEN.svg)](https://buildkite.com/theopenlane/celx?branch=main)
+[![Build status](https://badge.buildkite.com/6d095a66236ccdf1ae9d329188983057a961406f9fb5d36352.svg)](https://buildkite.com/theopenlane/celx)
 [![Go Reference](https://pkg.go.dev/badge/github.com/theopenlane/celx.svg)](https://pkg.go.dev/github.com/theopenlane/celx)
 
 # celx
@@ -22,7 +22,7 @@ if err != nil {
 eval := celx.NewEvaluator(env, celx.FastEvalConfig())
 ```
 
-- `NewEnv` builds a `cel.Env` from an `EnvConfig`, with `StrictEnvConfig` as the default
+- `NewEnv` builds a `cel.Env` from an `EnvConfig`, use `StrictEnvConfig` for parser limits and extended validations
 - `NewEvaluator` compiles and caches programs, then evaluates them with the limits in an `EvalConfig`
 - `ToJSON`, `ToJSONMap`, and `BoolResult` convert results into plain Go values
 - `NewNativeEntityEvaluator` evaluates expressions against Go structs

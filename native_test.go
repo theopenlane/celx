@@ -91,3 +91,20 @@ func TestNativeEntity_InvalidSourceJSON(t *testing.T) {
 	_, err := ev.EvaluateBoolWithSource(context.Background(), "target.identity_holder_id == source.id", target, json.RawMessage(`{`))
 	assert.ErrorIs(t, err, ErrEntityDataInvalid)
 }
+
+func TestNativeEntity_Now(t *testing.T) {
+	expression := `now > timestamp("2020-01-01T00:00:00Z")`
+
+	match, err := nativeEval(t, false).EvaluateBool(context.Background(), expression, json.RawMessage(`{}`))
+	assert.NilError(t, err)
+	assert.Check(t, match)
+
+	match, err = nativeEval(t, true).EvaluateBoolWithSource(context.Background(), expression, json.RawMessage(`{}`), json.RawMessage(`{}`))
+	assert.NilError(t, err)
+	assert.Check(t, match)
+}
+
+func TestNativeEntity_SourceTypeRequired(t *testing.T) {
+	_, err := nativeEval(t, false).EvaluateBoolWithSource(context.Background(), "true", json.RawMessage(`{}`), json.RawMessage(`{}`))
+	assert.ErrorIs(t, err, ErrSourceTypeRequired)
+}

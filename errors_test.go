@@ -11,12 +11,9 @@ import (
 )
 
 func TestIsMissingKey(t *testing.T) {
-	env, err := NewEnv(EnvConfig{}, cel.Variable("payload", cel.DynType))
-	assert.NilError(t, err)
+	eval := newTestEvaluator(t, EnvConfig{}, EvalConfig{Timeout: time.Second}, cel.Variable("payload", cel.DynType))
 
-	eval := NewEvaluator(env, EvalConfig{Timeout: time.Second})
-
-	_, _, err = eval.Evaluate(context.Background(), `payload["missing"]`, map[string]any{"payload": map[string]any{"present": "x"}})
+	_, _, err := eval.Evaluate(context.Background(), `payload["missing"]`, map[string]any{"payload": map[string]any{"present": "x"}})
 	assert.Assert(t, err != nil)
 	assert.Check(t, IsMissingKey(err))
 

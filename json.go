@@ -13,16 +13,12 @@ func BoolResult(val ref.Val) (bool, error) {
 		return false, ErrNilOutput
 	}
 
-	if val.Type() != types.BoolType {
+	result, ok := val.(types.Bool)
+	if !ok {
 		return false, ErrTypeMismatch
 	}
 
-	result, ok := val.Value().(bool)
-	if !ok {
-		result = val.Equal(types.True) == types.True
-	}
-
-	return result, nil
+	return bool(result), nil
 }
 
 // ToJSON converts a CEL value to a native JSON-compatible value
