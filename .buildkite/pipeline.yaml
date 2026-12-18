@@ -1,0 +1,33 @@
+steps:
+  - group: ":test_tube: Tests"
+    key: "tests"
+    steps:
+      - label: ":golangci-lint: lint :lint-roller:"
+        key: "lint"
+        cancel_on_build_failing: true
+        if_changed:
+          include:
+            - "**.go"
+            - go.{mod,sum}
+            - .golangci.yaml
+        plugins:
+          - docker#v5.15.0:
+              image: "golangci/golangci-lint:v2.15.0-alpine"
+              always-pull: true
+              command: ["go", "tool", "task", "go:lint"]
+              environment:
+                - "GOTOOLCHAIN=auto"
+      - label: ":golang: go test"
+        key: "go_test"
+        cancel_on_build_failing: true
+        if_changed:
+          include:
+            - "**.go"
+            - go.{mod,sum}
+        plugins:
+          - docker#v5.15.0:
+              image: "golang:1.27-alpine"
+              always-pull: true
+              command: ["go", "tool", "task", "go:test"]
+              environment:
+                - "GOTOOLCHAIN=auto"
